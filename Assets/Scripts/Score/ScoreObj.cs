@@ -4,11 +4,11 @@ public class ScoreObj : MonoBehaviour
 {
     public AudioClip scoreSound;
 
-
-
-    [SerializeField]  int ScoreValue;
+    [SerializeField] int ScoreValue;
 
     public float volume = 1f;
+
+    private bool collected;
 
     public bool Collect(GameObject player)
     {
@@ -23,10 +23,18 @@ public class ScoreObj : MonoBehaviour
 
     void OnTriggerEnter(Collider other)
     {
-        if (!other.CompareTag("Player")) return;
+        if (collected) return;
 
-        if (Collect(other.gameObject))
+        // Funciona con la raiz (caminando) y con cualquier hueso (ragdoll)
+        PlayerController player = other.GetComponentInParent<PlayerController>();
+        if (player == null) return;
+        if (player.IsDead) return;
+
+        // Sin chequeo de isKnockedOut a proposito: cuenta tambien en ragdoll
+        if (Collect(player.gameObject))
+        {
+            collected = true;   // evita sumar dos veces si tocan varios colliders en el mismo frame
             Destroy(gameObject);
-
+        }
     }
 }
