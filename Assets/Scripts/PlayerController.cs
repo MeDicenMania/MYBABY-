@@ -1,12 +1,19 @@
 using UnityEngine;
 using UnityEngine.SceneManagement;
+
 public class PlayerController : MonoBehaviour
 {
     [Header("Movimiento y Rotacion")]
     public float originalSpeed = 8f;
     public float moveSpeed = 8f;
-  
+
     public float turnSpeed = 10f;
+
+    [Header("Gateo")]
+    public KeyCode crawlKey = KeyCode.LeftControl;
+    [Range(0.5f, 1f)] public float crawlHeightFactor = 0.5f;   // 0.5 = la mitad de alto (no bajar de 0.5 por el radio de la capsula)
+    public float crawlSpeedMultiplier = 0.5f;
+    public bool IsCrawling { get; private set; }
 
     [Header("Deteccion suelo")]
     public Transform groundCheck;
@@ -17,28 +24,46 @@ public class PlayerController : MonoBehaviour
     public bool isKnockedOut = false;
     public float recoveryTime = 3f;
 
+    [Header("Muerte / Respawn")]
+    public float respawnDelay = 2f;
 
     [Header("Salto")]
-    public float jumpForce;      
-    public float fallMultiplier = 2.5f;       
-    public float lowJumpMultiplier = 5f;     
-    public float maxFallSpeed = 25f;         
-    public float coyoteTime = 0.1f;         
+    public float jumpForce;
+    public float fallMultiplier = 2.5f;
+    public float lowJumpMultiplier = 5f;
+    public float maxFallSpeed = 25f;
+    public float coyoteTime = 0.1f;
     public float jumpBufferTime = 0.1f;
-
 
     private bool jumpHeld;
     private float coyoteTimer;
     private float bufferTimer;
 
     private Rigidbody rb;
+    private CapsuleCollider capsule;
     private Vector3 moveInput;
     private bool isGrounded;
+    private bool crawlHeld;
+
+    // Gateo
+    private Vector3 standScale;
+    private Vector3 crawlScale;
+
+    // Checkpoint
+    private Vector3 respawnFeetPosition;
+    private Quaternion respawnRotation;
 
     void Start()
     {
         rb = GetComponent<Rigidbody>();
+        capsule = GetComponent<CapsuleCollider>();
         originalSpeed = moveSpeed;
+
+        standScale = transform.localScale;
+        crawlScale = new Vector3(standScale.x, standScale.y * crawlHeightFactor, standScale.z);
+
+        // Punto de reaparicion inicial = donde arranca el nivel
+        SetCheckpoint();
     }
 
     void Update()
@@ -61,9 +86,12 @@ public class PlayerController : MonoBehaviour
 
         moveInput = (camForward * z + camRight * x).normalized;
 
+        crawlHeld = Input.GetKey(crawlKey);
+
         jumpHeld = Input.GetButton("Jump");
 
-        if (Input.GetButtonDown("Jump"))
+        // No se puede saltar gateando
+        if (Input.GetButtonDown("Jump") && !IsCrawling)
             bufferTimer = jumpBufferTime;
         else
             bufferTimer -= Time.deltaTime;
@@ -72,14 +100,16 @@ public class PlayerController : MonoBehaviour
             coyoteTimer = coyoteTime;
         else
             coyoteTimer -= Time.deltaTime;
-       
     }
 
     void FixedUpdate()
     {
         if (isKnockedOut) return;
 
-        Vector3 targetVelocity = moveInput * moveSpeed;
+        HandleCrawl();
+
+        float speed = moveSpeed * (IsCrawling ? crawlSpeedMultiplier : 1f);
+        Vector3 targetVelocity = moveInput * speed;
         rb.linearVelocity = new Vector3(targetVelocity.x, rb.linearVelocity.y, targetVelocity.z);
 
         if (moveInput != Vector3.zero)
@@ -91,12 +121,92 @@ public class PlayerController : MonoBehaviour
         HandleJump();
     }
 
+    // ---------------- GATEO ----------------
+
+    void HandleCrawl()
+    {
+        if (crawlHeld)
+            SetCrawling(true);
+        else if (IsCrawling && CanStandUp())   // si hay techo bajo, sigue gateando
+            SetCrawling(false);
+    }
+
+    // Distancia (en Y) entre el centro del bebe y sus pies, segun la escala en Y
+    float FeetOffset(float scaleY)
+    {
+        return (capsule.center.y - capsule.height * 0.5f) * scaleY;
+    }
+
+    void SetCrawling(bool crawl)
+    {
+        if (crawl == IsCrawling) return;
+
+        Vector3 newScale = crawl ? crawlScale : standScale;
+
+        // Mantener los pies en el mismo lugar al cambiar de tamaño
+        Vector3 pos = rb.position;
+        pos.y += FeetOffset(transform.localScale.y) - FeetOffset(newScale.y);
+
+        transform.localScale = newScale;
+        rb.position = pos;
+
+        IsCrawling = crawl;
+    }
+
+    // Revisa si hay espacio libre justo encima de la cabeza del bebe gateando
+    bool CanStandUp()
+    {
+        float extra = capsule.height * (standScale.y - crawlScale.y);
+        float crawlTop = (capsule.center.y + capsule.height * 0.5f) * crawlScale.y;
+
+        Vector3 center = rb.position + Vector3.up * (crawlTop + extra * 0.5f);
+        float horizontal = capsule.radius * Mathf.Max(crawlScale.x, crawlScale.z) * 0.9f;
+        Vector3 halfExtents = new Vector3(horizontal, Mathf.Max(0.01f, extra * 0.5f - 0.05f), horizontal);
+
+        return !Physics.CheckBox(center, halfExtents, Quaternion.identity, ~0, QueryTriggerInteraction.Ignore);
+    }
+
+    // ---------------- CHECKPOINT ----------------
+
+    // Lo llama el Checkpoint al activarse (y Start para el punto inicial)
+    public void SetCheckpoint()
+    {
+        respawnFeetPosition = rb.position + Vector3.up * FeetOffset(transform.localScale.y);
+        respawnRotation = Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
+    }
+
+    void Respawn()
+    {
+        DeathCounter.AddDeath();
+
+        CancelInvoke(nameof(Recover));
+        RestoreSpeed();
+
+        // Vuelve parado y con tamaño normal
+        transform.localScale = standScale;
+        IsCrawling = false;
+
+        rb.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
+
+        Vector3 pos = respawnFeetPosition - Vector3.up * FeetOffset(standScale.y);
+        transform.SetPositionAndRotation(pos, respawnRotation);
+
+        rb.linearVelocity = Vector3.zero;
+        rb.angularVelocity = Vector3.zero;
+
+        moveInput = Vector3.zero;
+        bufferTimer = 0f;
+        coyoteTimer = 0f;
+
+        isKnockedOut = false;
+    }
+
+    // ---------------- SALTO ----------------
 
     void HandleJump()
     {
         Vector3 v = rb.linearVelocity;
 
-     
         if (bufferTimer > 0f && coyoteTimer > 0f)
         {
             v.y = jumpForce;
@@ -104,19 +214,15 @@ public class PlayerController : MonoBehaviour
             coyoteTimer = 0f;
         }
 
-        
         if (v.y < 0f)
         {
-        
             v.y += Physics.gravity.y * (fallMultiplier - 1f) * Time.fixedDeltaTime;
         }
         else if (v.y > 0f && !jumpHeld)
         {
-         
             v.y += Physics.gravity.y * (lowJumpMultiplier - 1f) * Time.fixedDeltaTime;
         }
 
-        
         if (v.y < -maxFallSpeed) v.y = -maxFallSpeed;
 
         rb.linearVelocity = v;
@@ -177,13 +283,6 @@ public class PlayerController : MonoBehaviour
 
         //rb.AddForce(Vector3.up * 5f, ForceMode.Impulse);
 
-        Invoke(nameof(RestartLevel), 2f);
-    }
-
-    void RestartLevel()
-    {
-        DeathCounter.AddDeath();
-        SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+        Invoke(nameof(Respawn), respawnDelay);
     }
 }
-
