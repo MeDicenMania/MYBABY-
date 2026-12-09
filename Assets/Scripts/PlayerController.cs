@@ -11,7 +11,7 @@ public class PlayerController : MonoBehaviour
 
     [Header("Gateo")]
     public KeyCode crawlKey = KeyCode.LeftControl;
-    [Range(0.5f, 1f)] public float crawlHeightFactor = 0.5f;
+    [Range(0.3f, 1f)] public float crawlHeightFactor = 0.5f;
     public float crawlSpeedMultiplier = 0.5f;
     public bool IsCrawling { get; private set; }
 
@@ -48,12 +48,14 @@ public class PlayerController : MonoBehaviour
     // La rotacion se maneja con MoveRotation, la fisica no debe girar al bebe cuando esta de pie
     private const RigidbodyConstraints GroundedConstraints = RigidbodyConstraints.FreezeRotation;
 
-    // Gateo
-    private Vector3 standScale;
-    private Vector3 crawlScale;
+    // Gateo: solo se achica el collider (el modelo NO se escala, asi la animacion no se deforma)
+    private float standHeight;
+    private Vector3 standCenter;
+    private float crawlHeight;
+    private Vector3 crawlCenter;
 
     // Checkpoint
-    private Vector3 respawnFeetPosition;
+    private Vector3 respawnPosition;
     private Quaternion respawnRotation;
 
     // Animacion (nombres iguales a los parametros del Animator Controller si o si chavales)
@@ -61,6 +63,7 @@ public class PlayerController : MonoBehaviour
     private static readonly int IsIdleHash = Animator.StringToHash("isIdle");
     private static readonly int IsRunningHash = Animator.StringToHash("isRunning");
     private static readonly int IsJumpingHash = Animator.StringToHash("isJumping");
+    private static readonly int IsCrawlingHash = Animator.StringToHash("isCrawling");
 
     void Start()
     {
@@ -74,12 +77,12 @@ public class PlayerController : MonoBehaviour
         if (animator != null)
             animator.applyRootMotion = false;   // el movimiento lo maneja el Rigidbody, no la animacion
 
-        standScale = transform.localScale;
-
-        // Unity no deja que una capsula sea mas baja que su diametro (2 * radio).
-        // Si el factor de gateo pide menos que eso, lo subimos al minimo posible.
-        float minScaleY = 2f * capsule.radius * Mathf.Max(standScale.x, standScale.z) / capsule.height;
-        crawlScale = new Vector3(standScale.x, Mathf.Max(standScale.y * crawlHeightFactor, minScaleY), standScale.z);
+        // Medidas del collider de pie y gateando. La parte de abajo (los pies) queda fija.
+        standHeight = capsule.height;
+        standCenter = capsule.center;
+        crawlHeight = Mathf.Max(standHeight * crawlHeightFactor, capsule.radius * 2f);  // una capsula no puede ser mas baja que su diametro
+        float bottom = standCenter.y - standHeight * 0.5f;
+        crawlCenter = new Vector3(standCenter.x, bottom + crawlHeight * 0.5f, standCenter.z);
 
         // Punto de reaparicion inicial = donde arranca el nivel
         SetCheckpoint();
@@ -149,12 +152,17 @@ public class PlayerController : MonoBehaviour
         if (animator == null) return;
 
         bool jumping = !isGrounded;
-        bool running = isGrounded && moveInput != Vector3.zero;
-        bool idle = isGrounded && moveInput == Vector3.zero;
+        bool crawling = IsCrawling && isGrounded;           // en el aire manda la animacion de salto
+        bool running = isGrounded && !IsCrawling && moveInput != Vector3.zero;
+        bool idle = isGrounded && !IsCrawling && moveInput == Vector3.zero;
 
+        animator.SetBool(IsCrawlingHash, crawling);
         animator.SetBool(IsJumpingHash, jumping);
         animator.SetBool(IsRunningHash, running);
         animator.SetBool(IsIdleHash, idle);
+
+        // Agachado y quieto: congela la pose en vez de gatear en el lugar
+        animator.speed = (crawling && moveInput == Vector3.zero) ? 0f : 1f;
     }
 
     // ---------------- GATEO ----------------
@@ -167,24 +175,13 @@ public class PlayerController : MonoBehaviour
             SetCrawling(false);
     }
 
-    // Distancia (en Y) entre el centro del bebe y sus pies, segun la escala en Y
-    float FeetOffset(float scaleY)
-    {
-        return (capsule.center.y - capsule.height * 0.5f) * scaleY;
-    }
-
     void SetCrawling(bool crawl)
     {
         if (crawl == IsCrawling) return;
 
-        Vector3 newScale = crawl ? crawlScale : standScale;
-
-        // Mantener los pies en el mismo lugar al cambiar de tamaño
-        Vector3 pos = rb.position;
-        pos.y += FeetOffset(transform.localScale.y) - FeetOffset(newScale.y);
-
-        transform.localScale = newScale;
-        rb.position = pos;
+        // Los pies quedan en el mismo lugar: solo cambia el alto y el centro del collider
+        capsule.height = crawl ? crawlHeight : standHeight;
+        capsule.center = crawl ? crawlCenter : standCenter;
 
         IsCrawling = crawl;
     }
@@ -192,11 +189,15 @@ public class PlayerController : MonoBehaviour
     // Revisa si hay espacio libre justo encima de la cabeza del bebe gateando
     bool CanStandUp()
     {
-        float extra = capsule.height * (standScale.y - crawlScale.y);
-        float crawlTop = (capsule.center.y + capsule.height * 0.5f) * crawlScale.y;
+        float s = transform.lossyScale.y;
+        float crawlTop = (crawlCenter.y + crawlHeight * 0.5f) * s;
+        float standTop = (standCenter.y + standHeight * 0.5f) * s;
+        float extra = standTop - crawlTop;
+
+        if (extra <= 0.01f) return true;
 
         Vector3 center = rb.position + Vector3.up * (crawlTop + extra * 0.5f);
-        float horizontal = capsule.radius * Mathf.Max(crawlScale.x, crawlScale.z) * 0.9f;
+        float horizontal = capsule.radius * Mathf.Max(transform.lossyScale.x, transform.lossyScale.z) * 0.9f;
         Vector3 halfExtents = new Vector3(horizontal, Mathf.Max(0.01f, extra * 0.5f - 0.05f), horizontal);
 
         return !Physics.CheckBox(center, halfExtents, Quaternion.identity, ~0, QueryTriggerInteraction.Ignore);
@@ -207,7 +208,7 @@ public class PlayerController : MonoBehaviour
     // Lo llama el Checkpoint al activarse (y Start para el punto inicial)
     public void SetCheckpoint()
     {
-        respawnFeetPosition = rb.position + Vector3.up * FeetOffset(transform.localScale.y);
+        respawnPosition = rb.position;
         respawnRotation = Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
     }
 
@@ -218,14 +219,12 @@ public class PlayerController : MonoBehaviour
         CancelInvoke(nameof(Recover));
         RestoreSpeed();
 
-        // Vuelve parado y con tamaño normal
-        transform.localScale = standScale;
-        IsCrawling = false;
+        // Vuelve parado
+        SetCrawling(false);
 
         rb.constraints = GroundedConstraints;
 
-        Vector3 pos = respawnFeetPosition - Vector3.up * FeetOffset(standScale.y);
-        transform.SetPositionAndRotation(pos, respawnRotation);
+        transform.SetPositionAndRotation(respawnPosition, respawnRotation);
 
         rb.linearVelocity = Vector3.zero;
         rb.angularVelocity = Vector3.zero;
@@ -296,7 +295,7 @@ public class PlayerController : MonoBehaviour
     {
         isKnockedOut = false;
 
-        // ARREGLO DEL GIRO: borrar la rotacion que traia de la rodada antes de congelar los ejes
+        // ARREGLO DEL GIRO
         rb.angularVelocity = Vector3.zero;
 
         transform.rotation = Quaternion.Euler(0, transform.eulerAngles.y, 0);
