@@ -14,9 +14,6 @@ public class TimerCounter : MonoBehaviour
     public int ExactSecondos=>Mathf.FloorToInt(exactTime);
     private bool isRunning=true;
 
-   
-
-    
     void Update()
     {
 

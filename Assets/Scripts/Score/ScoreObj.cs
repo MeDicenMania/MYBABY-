@@ -6,7 +6,7 @@ public class ScoreObj : MonoBehaviour
 
 
 
-    [SerializeField] int ScoreValue;
+    [SerializeField]  int ScoreValue;
 
     public float volume = 1f;
 
