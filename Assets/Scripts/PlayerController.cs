@@ -42,7 +42,7 @@ public class PlayerController : MonoBehaviour
     private Rigidbody rb;
     private CapsuleCollider capsule;
     private Vector3 moveInput;
-    private bool isGrounded;
+    [SerializeField] private bool isGrounded;
     private bool crawlHeld;
 
     // Gateo
@@ -53,10 +53,16 @@ public class PlayerController : MonoBehaviour
     private Vector3 respawnFeetPosition;
     private Quaternion respawnRotation;
 
+    [Header("Animacion")]
+    private Animator animator;
+    private static readonly int IsIdleHash = Animator.StringToHash("isIdle");
+    private static readonly int IsRunningHash = Animator.StringToHash("isRunning");
+    private static readonly int IsJumpingHash = Animator.StringToHash("isJumping");
     void Start()
     {
         rb = GetComponent<Rigidbody>();
         capsule = GetComponent<CapsuleCollider>();
+        animator = GetComponentInChildren<Animator>();
         originalSpeed = moveSpeed;
 
         standScale = transform.localScale;
@@ -92,7 +98,11 @@ public class PlayerController : MonoBehaviour
 
         // No se puede saltar gateando
         if (Input.GetButtonDown("Jump") && !IsCrawling)
+        {
             bufferTimer = jumpBufferTime;
+            Debug.Log("Jump");
+        }
+          
         else
             bufferTimer -= Time.deltaTime;
 
@@ -120,7 +130,18 @@ public class PlayerController : MonoBehaviour
 
         HandleJump();
     }
+    //void UpdateAnimations()
+    //{
+    //    if (animator == null) return;
 
+    //    bool jumping = !isGrounded;
+    //    bool running = isGrounded && moveInput != Vector3.zero;
+    //    bool idle = isGrounded && moveInput == Vector3.zero;
+
+    //    animator.SetBool(IsJumpingHash, jumping);
+    //    animator.SetBool(IsRunningHash, running);
+    //    animator.SetBool(IsIdleHash, idle);
+    //}
     // ---------------- GATEO ----------------
 
     void HandleCrawl()
@@ -205,6 +226,7 @@ public class PlayerController : MonoBehaviour
 
     void HandleJump()
     {
+       
         Vector3 v = rb.linearVelocity;
 
         if (bufferTimer > 0f && coyoteTimer > 0f)
