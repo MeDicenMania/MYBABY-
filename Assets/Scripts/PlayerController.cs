@@ -75,7 +75,11 @@ public class PlayerController : MonoBehaviour
             animator.applyRootMotion = false;   // el movimiento lo maneja el Rigidbody, no la animacion
 
         standScale = transform.localScale;
-        crawlScale = new Vector3(standScale.x, standScale.y * crawlHeightFactor, standScale.z);
+
+        // Unity no deja que una capsula sea mas baja que su diametro (2 * radio).
+        // Si el factor de gateo pide menos que eso, lo subimos al minimo posible.
+        float minScaleY = 2f * capsule.radius * Mathf.Max(standScale.x, standScale.z) / capsule.height;
+        crawlScale = new Vector3(standScale.x, Mathf.Max(standScale.y * crawlHeightFactor, minScaleY), standScale.z);
 
         // Punto de reaparicion inicial = donde arranca el nivel
         SetCheckpoint();
