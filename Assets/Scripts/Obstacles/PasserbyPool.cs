@@ -1,80 +1,50 @@
-using System;
-using UnityEditor;
 using UnityEngine;
 using UnityEngine.Pool;
-using UnityEngine.UIElements;
 
 public class PasserbyPool : MonoBehaviour
 {
     [Tooltip("Prefab del transeunte")]
     [SerializeField] private PasserbyScript passerbyPrefab;
+    [Tooltip("El eje azul (Z) de cada punto tiene que apuntar hacia donde van a avanzar")]
     [SerializeField] private Transform[] spawnPoints;
-    [SerializeField]private float cooldownSpawn;
-    [SerializeField]private float spawnRate = 1f;
-
-    [SerializeField] private bool spawnCheck;
+    [SerializeField] private float spawnRate = 1f;
+    [SerializeField] private bool collectionCheck = true;
 
     private IObjectPool<PasserbyScript> _pool;
+    private float cooldownSpawn;
 
-    [SerializeField] private bool colectionCheck = true;//Tira error si intentamos devolver un objeto ya existente dentro del pool
-
-    private int defaultCapacity = 5;
-    private int maxCapacity = 20;
+    private const int DefaultCapacity = 5;
+    private const int MaxCapacity = 20;
 
     void Awake()
     {
-        _pool = new ObjectPool<PasserbyScript>(CreatePasser, OnGet, OnRelease, OnDestroyPooledObject, colectionCheck, defaultCapacity, maxCapacity);
+        _pool = new ObjectPool<PasserbyScript>(
+            CreatePasser, OnGet, OnRelease, OnDestroyPooledObject,
+            collectionCheck, DefaultCapacity, MaxCapacity);
     }
 
-    private void FixedUpdate()
+    void FixedUpdate()
     {
-       
+        if (spawnPoints == null || spawnPoints.Length == 0) return;
+
         cooldownSpawn -= Time.fixedDeltaTime;
         if (cooldownSpawn > 0f) return;
-        //if (passerbyPrefab.spawnCheck == true) return;
-
         cooldownSpawn = spawnRate;
 
-        
-        int index = UnityEngine.Random.Range(0, spawnPoints.Length);
-        Transform point = spawnPoints[index];
+        Transform point = spawnPoints[Random.Range(0, spawnPoints.Length)];
 
-        PasserbyScript passerObj = _pool.Get();
-        passerObj.transform.SetPositionAndRotation(point.position, point.rotation);
-
-        if (index==0)
-        {
-            passerObj.Foward();
-        }
-        else
-        {
-            passerObj.Backward();
-        }
-
+        PasserbyScript passerby = _pool.Get();
+        passerby.Spawn(point);   // reemplaza al SetPositionAndRotation
     }
 
-    public void OnDestroyPooledObject(PasserbyScript prefab)
+    PasserbyScript CreatePasser()
     {
-       Destroy(prefab.gameObject);
+        PasserbyScript instance = Instantiate(passerbyPrefab);
+        instance.SetPool(_pool);
+        return instance;
     }
 
-    public void OnRelease(PasserbyScript prefab)
-    {
-        prefab.gameObject.SetActive(false);
-    }
-
-    public void OnGet(PasserbyScript prefab)
-    {
-         prefab.gameObject.SetActive(true);
-    }
-
-    public PasserbyScript CreatePasser()
-    {
-        PasserbyScript passerbyInstance = Instantiate(passerbyPrefab);
-        passerbyInstance._ObjectPool = _pool;//Hace que tenga acceso al pool
-        return passerbyInstance;
-    }
-
-    
-
+    void OnGet(PasserbyScript p) => p.gameObject.SetActive(true);
+    void OnRelease(PasserbyScript p) => p.gameObject.SetActive(false);
+    void OnDestroyPooledObject(PasserbyScript p) => Destroy(p.gameObject);
 }

@@ -10,10 +10,14 @@ public class SceneChanger : MonoBehaviour
     }
     public void SceneChangePlay()
     {
-        SceneManager.LoadScene("Nivel1");
+        SceneManager.LoadScene("Main Menu");
         
-    } 
+    }
+    public void SceneChangePlay2()
+    {
+        SceneManager.LoadScene("arte level 0");
 
+    }
     public void Quit()
     {
         Application.Quit();

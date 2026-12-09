@@ -93,7 +93,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PasserbyScript
   data: {fileID: 11400000, guid: fe99e578dd173fa4f8181b52e238ed48, type: 2}
-  yawOffset: 93.24
+  yawOffset: 93
 --- !u!65 &416739969704940113
 BoxCollider:
   m_ObjectHideFlags: 0

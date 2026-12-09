@@ -96,7 +96,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ScoreObj
   scoreSound: {fileID: 8300000, guid: ee106cc055e44794f9e657b719f4e1ae, type: 3}
-  ScoreValue: 100
+  ScoreValue: 500
   volume: 1
 --- !u!82 &-7197641888621412492
 AudioSource:

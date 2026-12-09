@@ -25,15 +25,15 @@ public class FinalScoreUi : MonoBehaviour
 
         int total = puntos;
         if (segundos < 120) total += 100;
-        total -= muertes * 200;
+        total -= muertes * 50;
 
         scoreText.text = puntos.ToString();
         timeText.text = segundos.ToString();
         deathsText.text = muertes.ToString();
         finalText.text = total.ToString();
 
-        Ascore.gameObject.SetActive(total >= 1800);
-        Bscore.gameObject.SetActive(total >= 1200 && total < 1800);
-        Cscore.gameObject.SetActive(total < 1200);
+        Ascore.gameObject.SetActive(total >= 1000);
+        Bscore.gameObject.SetActive(total >= 600 && total < 1000);
+        Cscore.gameObject.SetActive(total < 200);
     }
 }
