@@ -8,20 +8,18 @@ public class Checkpoint : MonoBehaviour
     [SerializeField] int scoreValue = 100;   // GDD: +100 por checkpoint. Poné 0 si no lo queres sumar todavia
 
     [Header("Feedback (todo opcional)")]
-    [SerializeField] Renderer glowRenderer;
+    [SerializeField] Light checkpointLight;
     [SerializeField] Color inactiveColor = Color.gray;
     [SerializeField] Color activeColor = Color.green;
     [SerializeField] AudioClip activateSound;
     [SerializeField, Range(0f, 1f)] float volume = 1f;
-    [SerializeField] GameObject message;      // texto UI "Checkpoint Alcanzado"
-    [SerializeField] float messageDuration = 2f;
 
     private bool activated;
 
     void Start()
     {
         SetColor(inactiveColor);
-        if (message != null) message.SetActive(false);
+       
     }
 
     private void OnTriggerEnter(Collider other)
@@ -43,20 +41,11 @@ public class Checkpoint : MonoBehaviour
         if (activateSound != null)
             AudioSource.PlayClipAtPoint(activateSound, transform.position, volume);
 
-        if (message != null)
-            StartCoroutine(ShowMessage());
     }
 
     private void SetColor(Color color)
     {
-        if (glowRenderer != null)
-            glowRenderer.material.color = color;
-    }
-
-    private IEnumerator ShowMessage()
-    {
-        message.SetActive(true);
-        yield return new WaitForSeconds(messageDuration);
-        message.SetActive(false);
+        if (checkpointLight != null)
+            checkpointLight.color = color;
     }
 }

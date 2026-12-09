@@ -152,10 +152,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CameraController
   target: {fileID: 0}
   heightOffset: 1.5
-  player: {fileID: 0}
-  ragdollHips: {fileID: 0}
-  ragdollHeightOffset: 0.5
-  followSmooth: 8
   distance: 6
   mouseSensitivityX: 3
   mouseSensitivityY: 3
