@@ -9,11 +9,26 @@ public class PlayerController : MonoBehaviour
 
     public float turnSpeed = 10f;
 
+    [Header("Ragdoll")]
+    public Transform ragdollHips;        // arrastrá mixamorig:Hips
+    private Rigidbody[] ragdollBodies;
+    private Collider[] ragdollColliders;
+    private Collider[] mainColliders;    // capsula y box de la raiz
+    [Tooltip("Multiplicador extra para el empuje en ragdoll. Subilo si el bebe sale flojo")]
+    public float ragdollForceMultiplier = 1f;
+    [Tooltip("Velocidad maxima con la que puede salir disparado en ragdoll")]
+    public float maxRagdollSpeed = 20f;
+
     [Header("Gateo")]
     public KeyCode crawlKey = KeyCode.LeftControl;
-    [Range(0.5f, 1f)] public float crawlHeightFactor = 0.5f;   // 0.5 = la mitad de alto (no bajar de 0.5 por el radio de la capsula)
+    [Range(0.3f, 1f)] public float crawlHeightFactor = 0.5f;
+    [Range(0f, 1f)] public float crawlPoseTime = 0.25f;   // punto del clip (0 a 1) donde se congela al estar quieto
+    private bool crawlPoseSet;
+    private bool crawlMoved;   // true si ya te moviste gateando desde que te agachaste
     public float crawlSpeedMultiplier = 0.5f;
     public bool IsCrawling { get; private set; }
+    [Tooltip("IsCrawling")]
+    public string crawlStateName = "crawl anim";
 
     [Header("Deteccion suelo")]
     public Transform groundCheck;
@@ -23,6 +38,7 @@ public class PlayerController : MonoBehaviour
     [Header("Estado (Desmayado)")]
     public bool isKnockedOut = false;
     public float recoveryTime = 3f;
+    public bool IsDead { get; private set; }
 
     [Header("Muerte / Respawn")]
     public float respawnDelay = 2f;
@@ -45,31 +61,49 @@ public class PlayerController : MonoBehaviour
     [SerializeField] private bool isGrounded;
     private bool crawlHeld;
 
-    // Gateo
-    private Vector3 standScale;
-    private Vector3 crawlScale;
+    // La rotacion se maneja con MoveRotation, la fisica no debe girar al bebe cuando esta de pie
+    private const RigidbodyConstraints GroundedConstraints = RigidbodyConstraints.FreezeRotation;
+
+    // Gateo: solo se achica el collider (el modelo NO se escala, asi la animacion no se deforma)
+    private float standHeight;
+    private Vector3 standCenter;
+    private float crawlHeight;
+    private Vector3 crawlCenter;
 
     // Checkpoint
-    private Vector3 respawnFeetPosition;
+    private Vector3 respawnPosition;
     private Quaternion respawnRotation;
 
-    [Header("Animacion")]
+    // Animacion (nombres iguales a los parametros del Animator Controller si o si chavales)
     private Animator animator;
     private static readonly int IsIdleHash = Animator.StringToHash("isIdle");
     private static readonly int IsRunningHash = Animator.StringToHash("isRunning");
     private static readonly int IsJumpingHash = Animator.StringToHash("isJumping");
+    private static readonly int IsCrawlingHash = Animator.StringToHash("isCrawling");
+
     void Start()
     {
         rb = GetComponent<Rigidbody>();
         capsule = GetComponent<CapsuleCollider>();
-        animator = GetComponentInChildren<Animator>();
         originalSpeed = moveSpeed;
 
-        standScale = transform.localScale;
-        crawlScale = new Vector3(standScale.x, standScale.y * crawlHeightFactor, standScale.z);
+        rb.constraints = GroundedConstraints;
+
+        animator = GetComponentInChildren<Animator>();
+        if (animator != null)
+            animator.applyRootMotion = false;   // el movimiento lo maneja el Rigidbody, no la animacion
+
+        // Medidas del collider de pie y gateando. La parte de abajo (los pies) queda fija.
+        standHeight = capsule.height;
+        standCenter = capsule.center;
+        crawlHeight = Mathf.Max(standHeight * crawlHeightFactor, capsule.radius * 2f);  // una capsula no puede ser mas baja que su diametro
+        float bottom = standCenter.y - standHeight * 0.5f;
+        crawlCenter = new Vector3(standCenter.x, bottom + crawlHeight * 0.5f, standCenter.z);
 
         // Punto de reaparicion inicial = donde arranca el nivel
         SetCheckpoint();
+
+        InitRagdoll();
     }
 
     void Update()
@@ -98,11 +132,7 @@ public class PlayerController : MonoBehaviour
 
         // No se puede saltar gateando
         if (Input.GetButtonDown("Jump") && !IsCrawling)
-        {
             bufferTimer = jumpBufferTime;
-            Debug.Log("Jump");
-        }
-          
         else
             bufferTimer -= Time.deltaTime;
 
@@ -110,6 +140,8 @@ public class PlayerController : MonoBehaviour
             coyoteTimer = coyoteTime;
         else
             coyoteTimer -= Time.deltaTime;
+
+        UpdateAnimations();
     }
 
     void FixedUpdate()
@@ -130,21 +162,51 @@ public class PlayerController : MonoBehaviour
 
         HandleJump();
     }
-    //void UpdateAnimations()
-    //{
-    //    if (animator == null) return;
 
-    //    bool jumping = !isGrounded;
-    //    bool running = isGrounded && moveInput != Vector3.zero;
-    //    bool idle = isGrounded && moveInput == Vector3.zero;
+    // ---------------- ANIMACION ----------------
 
-    //    animator.SetBool(IsJumpingHash, jumping);
-    //    animator.SetBool(IsRunningHash, running);
-    //    animator.SetBool(IsIdleHash, idle);
-    //}
-    // ---------------- GATEO ----------------
+    void UpdateAnimations()
+    {
+        if (animator == null) return;
 
-    void HandleCrawl()
+        bool jumping = !isGrounded;
+        bool crawling = IsCrawling && isGrounded;           // en el aire manda la animacion de salto
+        bool running = isGrounded && !IsCrawling && moveInput != Vector3.zero;
+        bool idle = isGrounded && !IsCrawling && moveInput == Vector3.zero;
+
+        animator.SetBool(IsCrawlingHash, crawling);
+        animator.SetBool(IsJumpingHash, jumping);
+        animator.SetBool(IsRunningHash, running);
+        animator.SetBool(IsIdleHash, idle);
+
+        bool inCrawlState = animator.GetCurrentAnimatorStateInfo(0).IsName(crawlStateName)
+                    && !animator.IsInTransition(0);
+        bool freeze = crawling && moveInput == Vector3.zero && inCrawlState;
+
+        // Recordar si ya gateaste en movimiento desde que te agachaste
+        if (crawling && moveInput != Vector3.zero) crawlMoved = true;
+        if (!crawling) crawlMoved = false;
+
+        if (freeze)
+        {
+            // La pose elegida solo se aplica si te agachaste quieto.
+            // Si venias gateando, se queda en el frame actual.
+            if (!crawlPoseSet && !crawlMoved)
+                animator.Play(crawlStateName, 0, crawlPoseTime);
+
+            crawlPoseSet = true;
+            animator.speed = 0f;
+        }
+        else
+        {
+            crawlPoseSet = false;
+            animator.speed = 1f;
+        }
+    }
+
+        // ---------------- GATEO ----------------
+
+        void HandleCrawl()
     {
         if (crawlHeld)
             SetCrawling(true);
@@ -152,24 +214,13 @@ public class PlayerController : MonoBehaviour
             SetCrawling(false);
     }
 
-    // Distancia (en Y) entre el centro del bebe y sus pies, segun la escala en Y
-    float FeetOffset(float scaleY)
-    {
-        return (capsule.center.y - capsule.height * 0.5f) * scaleY;
-    }
-
     void SetCrawling(bool crawl)
     {
         if (crawl == IsCrawling) return;
 
-        Vector3 newScale = crawl ? crawlScale : standScale;
-
-        // Mantener los pies en el mismo lugar al cambiar de tamaño
-        Vector3 pos = rb.position;
-        pos.y += FeetOffset(transform.localScale.y) - FeetOffset(newScale.y);
-
-        transform.localScale = newScale;
-        rb.position = pos;
+        // Los pies quedan en el mismo lugar: solo cambia el alto y el centro del collider
+        capsule.height = crawl ? crawlHeight : standHeight;
+        capsule.center = crawl ? crawlCenter : standCenter;
 
         IsCrawling = crawl;
     }
@@ -177,11 +228,15 @@ public class PlayerController : MonoBehaviour
     // Revisa si hay espacio libre justo encima de la cabeza del bebe gateando
     bool CanStandUp()
     {
-        float extra = capsule.height * (standScale.y - crawlScale.y);
-        float crawlTop = (capsule.center.y + capsule.height * 0.5f) * crawlScale.y;
+        float s = transform.lossyScale.y;
+        float crawlTop = (crawlCenter.y + crawlHeight * 0.5f) * s;
+        float standTop = (standCenter.y + standHeight * 0.5f) * s;
+        float extra = standTop - crawlTop;
+
+        if (extra <= 0.01f) return true;
 
         Vector3 center = rb.position + Vector3.up * (crawlTop + extra * 0.5f);
-        float horizontal = capsule.radius * Mathf.Max(crawlScale.x, crawlScale.z) * 0.9f;
+        float horizontal = capsule.radius * Mathf.Max(transform.lossyScale.x, transform.lossyScale.z) * 0.9f;
         Vector3 halfExtents = new Vector3(horizontal, Mathf.Max(0.01f, extra * 0.5f - 0.05f), horizontal);
 
         return !Physics.CheckBox(center, halfExtents, Quaternion.identity, ~0, QueryTriggerInteraction.Ignore);
@@ -192,25 +247,27 @@ public class PlayerController : MonoBehaviour
     // Lo llama el Checkpoint al activarse (y Start para el punto inicial)
     public void SetCheckpoint()
     {
-        respawnFeetPosition = rb.position + Vector3.up * FeetOffset(transform.localScale.y);
+        respawnPosition = rb.position;
         respawnRotation = Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
     }
 
     void Respawn()
     {
-        DeathCounter.AddDeath();
+        IsDead = false;
 
+        DeathCounter.AddDeath();
+        PlayerScore.ReiniciarPuntos();
         CancelInvoke(nameof(Recover));
         RestoreSpeed();
 
-        // Vuelve parado y con tamaño normal
-        transform.localScale = standScale;
-        IsCrawling = false;
+        // Vuelve parado
+        SetCrawling(false);
 
-        rb.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
+        rb.constraints = GroundedConstraints;
 
-        Vector3 pos = respawnFeetPosition - Vector3.up * FeetOffset(standScale.y);
-        transform.SetPositionAndRotation(pos, respawnRotation);
+        SetRagdoll(false);
+
+        transform.SetPositionAndRotation(respawnPosition, respawnRotation);
 
         rb.linearVelocity = Vector3.zero;
         rb.angularVelocity = Vector3.zero;
@@ -226,7 +283,6 @@ public class PlayerController : MonoBehaviour
 
     void HandleJump()
     {
-       
         Vector3 v = rb.linearVelocity;
 
         if (bufferTimer > 0f && coyoteTimer > 0f)
@@ -250,6 +306,43 @@ public class PlayerController : MonoBehaviour
         rb.linearVelocity = v;
     }
 
+    // ---------------- RAGDOLL ----------------
+    void InitRagdoll()
+    {
+        // Solo los de los huesos (el de la raiz es rb)
+        var bodies = new System.Collections.Generic.List<Rigidbody>();
+        foreach (var b in GetComponentsInChildren<Rigidbody>())
+            if (b != rb) bodies.Add(b);
+        ragdollBodies = bodies.ToArray();
+        foreach (var b in ragdollBodies)
+        {
+            b.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+            b.maxDepenetrationVelocity = 5f;   // si queda metido en algo, lo saca suave y no lo dispara
+            b.solverIterations = 10;
+        }
+
+        var cols = new System.Collections.Generic.List<Collider>();
+        foreach (var b in ragdollBodies)
+            cols.AddRange(b.GetComponents<Collider>());
+        ragdollColliders = cols.ToArray();
+
+        mainColliders = GetComponents<Collider>();
+        SetRagdoll(false);
+    }
+
+    void SetRagdoll(bool on)
+    {
+        if (animator != null) animator.enabled = !on;
+
+        foreach (var c in mainColliders) c.enabled = !on;
+        foreach (var c in ragdollColliders) c.enabled = on;
+        foreach (var b in ragdollBodies) b.isKinematic = !on;
+
+        rb.isKinematic = on;   // la raiz se queda quieta mientras los huesos vuelan
+    }
+
+    // ---------------- COLISIONES ----------------
+
     private void OnCollisionEnter(Collision collision)
     {
         if (collision.gameObject.CompareTag("win"))
@@ -264,26 +357,47 @@ public class PlayerController : MonoBehaviour
             SceneManager.LoadScene("Main Menu");
         }
     }
+
     public void HitAndFall(Vector3 impactDirection, float force)
     {
-        if (isKnockedOut) return;
-
+        if (isKnockedOut || IsDead) return;
         isKnockedOut = true;
 
-        rb.constraints = RigidbodyConstraints.None;
+        Vector3 vel = rb.linearVelocity;     // guardar antes de pasar a kinematic
+        SetRagdoll(true);
 
-        rb.AddForce(impactDirection * force, ForceMode.Impulse);
+        // impulso (masa * velocidad) -> cambio de velocidad
+        Vector3 push = impactDirection * (force / rb.mass) * ragdollForceMultiplier;
+        Vector3 launch = Vector3.ClampMagnitude(vel + push, maxRagdollSpeed);
+
+        foreach (var b in ragdollBodies)
+            b.linearVelocity = launch;
 
         Invoke(nameof(Recover), recoveryTime);
     }
 
     void Recover()
     {
+        // Pararse donde quedaron las caderas, sobre el piso
+        Vector3 p = ragdollHips.position;
+        if (Physics.Raycast(p + Vector3.up, Vector3.down, out RaycastHit hit, 5f, groundMask))
+            p = hit.point;
+
+        float yaw = ragdollHips.eulerAngles.y;
+
+        SetRagdoll(false);
+        transform.SetPositionAndRotation(p, Quaternion.Euler(0f, yaw, 0f));
+
+        rb.linearVelocity = Vector3.zero;
+        rb.angularVelocity = Vector3.zero;
+        rb.constraints = GroundedConstraints;
         isKnockedOut = false;
 
-        transform.rotation = Quaternion.Euler(0, transform.rotation.eulerAngles.y, 0);
-
-        rb.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
+        if (ragdollHips.position.y < -20f)
+        {
+            Die();   // se cayo del mapa: respawn en el ultimo checkpoint
+            return;
+        }
     }
 
     public void ChangeSpeed(float newSpeed)
@@ -298,13 +412,21 @@ public class PlayerController : MonoBehaviour
 
     public void Die()
     {
-        if (isKnockedOut) return;
-        isKnockedOut = true;
+        if (IsDead) return;       // evita que varios colliders/huesos maten dos veces
+        IsDead = true;
 
-        rb.constraints = RigidbodyConstraints.None;
+        // Si ya estaba en ragdoll (golpeado), no se vuelve a activar ni se pisa su velocidad
+        if (!isKnockedOut)
+        {
+            isKnockedOut = true;
 
-        //rb.AddForce(Vector3.up * 5f, ForceMode.Impulse);
+            Vector3 vel = rb.linearVelocity;
+            SetRagdoll(true);
+            foreach (var b in ragdollBodies) b.linearVelocity = vel;
+        }
 
+        // Importante: cancelar el Recover pendiente, si no se para estando muerto
+        CancelInvoke(nameof(Recover));
         Invoke(nameof(Respawn), respawnDelay);
     }
 }
