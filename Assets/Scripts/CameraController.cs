@@ -36,6 +36,7 @@ public class CameraController : MonoBehaviour
 
     void LateUpdate()
     {
+        Debug.Log("target: " + target + " | currentY: " + currentY);
         if (target == null) return;
 
         currentX += Input.GetAxis("Mouse X") * mouseSensitivityX;

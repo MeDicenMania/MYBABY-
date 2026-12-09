@@ -8,7 +8,30 @@ public class ScoreObj : MonoBehaviour
 
     public float volume = 1f;
 
+    [Header("Animacion")]
+    public float rotationSpeed = 60f;  // grados por segundo (bajalo para que gire mas lento)
+    public float bobHeight = 0.1f;     // cuanto sube y baja
+    public float bobSpeed = 1.5f;      // velocidad de la levitacion
+
     private bool collected;
+    private Vector3 startPos;
+    private float phase;
+
+    void Start()
+    {
+        startPos = transform.position;
+        phase = Random.value * Mathf.PI * 2f;  // que no floten todas sincronizadas
+    }
+
+    void Update()
+    {
+        // Gira en el lugar sobre el eje vertical
+        transform.Rotate(0f, rotationSpeed * Time.deltaTime, 0f, Space.World);
+
+        // Sube y baja un poquito
+        float offset = Mathf.Sin(Time.time * bobSpeed + phase) * bobHeight;
+        transform.position = startPos + Vector3.up * offset;
+    }
 
     public bool Collect(GameObject player)
     {
