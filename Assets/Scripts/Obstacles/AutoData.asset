@@ -13,5 +13,5 @@ MonoBehaviour:
   m_Name: AutoData
   m_EditorClassIdentifier: Assembly-CSharp::PasserbyData
   bounceForce: 15
-  walkSpeed: 12
+  walkSpeed: 5
   modelPrefab: {fileID: 103460576299424793, guid: 3ed7740353aee604da1f273e5e20a3a2, type: 3}

@@ -328,7 +328,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5b1d66c3aee917243be7da0685fa6524, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DeathCounter
-  deathCount: 0
   deathsText: {fileID: 189614724}
 --- !u!114 &189614724
 MonoBehaviour:
@@ -1084,7 +1083,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ScoreObj
   scoreSound: {fileID: 8300000, guid: d74a8b768cfa0a74b9c56f263da48ec9, type: 3}
-  ScoreValue: 200
+  ScoreValue: 100
   volume: 1
 --- !u!1 &832575517
 GameObject:
@@ -1166,7 +1165,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ScoreManager
   timer: {fileID: 1137848238}
   score: {fileID: 7770387535677211215}
-  death: {fileID: 189614723}
 --- !u!4 &894874342
 Transform:
   m_ObjectHideFlags: 0
@@ -1468,7 +1466,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ScoreObj
   scoreSound: {fileID: 8300000, guid: d74a8b768cfa0a74b9c56f263da48ec9, type: 3}
-  ScoreValue: 200
+  ScoreValue: 100
   volume: 1
 --- !u!1 &1137848236
 GameObject:
