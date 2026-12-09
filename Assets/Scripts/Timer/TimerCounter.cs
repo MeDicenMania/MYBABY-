@@ -7,7 +7,7 @@ public class TimerCounter : MonoBehaviour
 {
     [SerializeField] TextMeshProUGUI timerText;
 
-    float elpasdedTime;
+    public static float elpasdedTime;
 
     public float exactTime => elpasdedTime;
 
@@ -28,4 +28,6 @@ public class TimerCounter : MonoBehaviour
     }
 
     public void Stop() => isRunning = false;
+
+    public static void ReiniciarTiempo() => elpasdedTime = 0;
 }

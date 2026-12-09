@@ -15,6 +15,7 @@ public class DeathCounter : MonoBehaviour
     public static void AddDeath()
     {
         Deaths++;
+        
     }
 
     public void UpdateText()

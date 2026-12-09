@@ -12,6 +12,7 @@ public class ScoreManager : MonoBehaviour
 
     public int Puntos { get; private set; }
     public int Segundos { get; private set; }
+    public int Muertes { get; private set; }
     public int Total { get; private set; }
 
     void Awake()
@@ -31,6 +32,7 @@ public class ScoreManager : MonoBehaviour
 
         Puntos = score.scoreCount;
         Segundos = timer.ExactSecondos;
+        Muertes = DeathCounter.Deaths;
         Total = CalculateFinalScore();
     }
 
@@ -41,13 +43,16 @@ public class ScoreManager : MonoBehaviour
         if (timer.ExactSecondos < 120)
             total += 100;
 
+        total -= DeathCounter.Deaths * 200;
         return total;
     }
     public void finalScore()
     {
+        
         timer.Stop();
         Puntos = score.scoreCount;
         Segundos = timer.ExactSecondos;
+        Muertes = DeathCounter.Deaths;
         Total = CalculateFinalScore();
 
     }

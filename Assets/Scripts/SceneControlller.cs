@@ -5,6 +5,8 @@ public class SceneControlller : MonoBehaviour
 {
     public static SceneControlller instance;
 
+    
+
     private void Awake()
     {
         if (instance == null)
@@ -19,6 +21,8 @@ public class SceneControlller : MonoBehaviour
     }
     public void LoadScene(string SceneName)
     {
+        
+        
         SceneManager.LoadSceneAsync(SceneName);
     }
 }
