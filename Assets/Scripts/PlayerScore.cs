@@ -2,16 +2,18 @@ using UnityEngine;
 
 public class PlayerScore : MonoBehaviour
 {
-    private int actualScore = 0;
+    public static int Puntos;                 
 
-    public int scoreCount => actualScore;
-    
-    
+    public int scoreCount => Puntos;          
 
     public bool addPoint(int points)
     {
-        actualScore += points;
+        Puntos += points;
         return true;
     }
+
+    public static void ReiniciarPuntos() => Puntos = 0;
+
+
 
 }

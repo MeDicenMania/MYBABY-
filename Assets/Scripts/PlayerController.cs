@@ -210,7 +210,7 @@ public class PlayerController : MonoBehaviour
     void Respawn()
     {
         DeathCounter.AddDeath();
-
+        PlayerScore.ReiniciarPuntos()
         CancelInvoke(nameof(Recover));
         RestoreSpeed();
 
