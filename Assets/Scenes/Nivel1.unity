@@ -12792,7 +12792,6 @@ MonoBehaviour:
   maxFallSpeed: 25
   coyoteTime: 0.1
   jumpBufferTime: 0.1
-  isGrounded: 0
 --- !u!1 &604876118
 GameObject:
   m_ObjectHideFlags: 0
@@ -18057,6 +18056,10 @@ PrefabInstance:
       propertyPath: m_AnimatePhysics
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 5866666021909216657, guid: 19165855f0fe8934b86e9a33080b7160, type: 3}
+      propertyPath: m_ApplyRootMotion
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 9132828834953777533, guid: 19165855f0fe8934b86e9a33080b7160, type: 3}
       propertyPath: m_LocalPosition.z
       value: 0.72
@@ -18516,7 +18519,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7357279630013532456, guid: 655578f805cb6d14abbb7dc6b63da902, type: 3}
       propertyPath: m_IsActive
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []

@@ -11,7 +11,7 @@ public class PlayerController : MonoBehaviour
 
     [Header("Gateo")]
     public KeyCode crawlKey = KeyCode.LeftControl;
-    [Range(0.5f, 1f)] public float crawlHeightFactor = 0.5f;   // 0.5 = la mitad de alto (no bajar de 0.5 por el radio de la capsula)
+    [Range(0.5f, 1f)] public float crawlHeightFactor = 0.5f;
     public float crawlSpeedMultiplier = 0.5f;
     public bool IsCrawling { get; private set; }
 
@@ -45,6 +45,9 @@ public class PlayerController : MonoBehaviour
     [SerializeField] private bool isGrounded;
     private bool crawlHeld;
 
+    // La rotacion se maneja con MoveRotation, la fisica no debe girar al bebe cuando esta de pie
+    private const RigidbodyConstraints GroundedConstraints = RigidbodyConstraints.FreezeRotation;
+
     // Gateo
     private Vector3 standScale;
     private Vector3 crawlScale;
@@ -53,17 +56,23 @@ public class PlayerController : MonoBehaviour
     private Vector3 respawnFeetPosition;
     private Quaternion respawnRotation;
 
-    [Header("Animacion")]
+    // Animacion (nombres iguales a los parametros del Animator Controller si o si chavales)
     private Animator animator;
     private static readonly int IsIdleHash = Animator.StringToHash("isIdle");
     private static readonly int IsRunningHash = Animator.StringToHash("isRunning");
     private static readonly int IsJumpingHash = Animator.StringToHash("isJumping");
+
     void Start()
     {
         rb = GetComponent<Rigidbody>();
         capsule = GetComponent<CapsuleCollider>();
-        animator = GetComponentInChildren<Animator>();
         originalSpeed = moveSpeed;
+
+        rb.constraints = GroundedConstraints;
+
+        animator = GetComponentInChildren<Animator>();
+        if (animator != null)
+            animator.applyRootMotion = false;   // el movimiento lo maneja el Rigidbody, no la animacion
 
         standScale = transform.localScale;
         crawlScale = new Vector3(standScale.x, standScale.y * crawlHeightFactor, standScale.z);
@@ -98,11 +107,7 @@ public class PlayerController : MonoBehaviour
 
         // No se puede saltar gateando
         if (Input.GetButtonDown("Jump") && !IsCrawling)
-        {
             bufferTimer = jumpBufferTime;
-            Debug.Log("Jump");
-        }
-          
         else
             bufferTimer -= Time.deltaTime;
 
@@ -110,6 +115,8 @@ public class PlayerController : MonoBehaviour
             coyoteTimer = coyoteTime;
         else
             coyoteTimer -= Time.deltaTime;
+
+        UpdateAnimations();
     }
 
     void FixedUpdate()
@@ -130,18 +137,22 @@ public class PlayerController : MonoBehaviour
 
         HandleJump();
     }
-    //void UpdateAnimations()
-    //{
-    //    if (animator == null) return;
 
-    //    bool jumping = !isGrounded;
-    //    bool running = isGrounded && moveInput != Vector3.zero;
-    //    bool idle = isGrounded && moveInput == Vector3.zero;
+    // ---------------- ANIMACION ----------------
 
-    //    animator.SetBool(IsJumpingHash, jumping);
-    //    animator.SetBool(IsRunningHash, running);
-    //    animator.SetBool(IsIdleHash, idle);
-    //}
+    void UpdateAnimations()
+    {
+        if (animator == null) return;
+
+        bool jumping = !isGrounded;
+        bool running = isGrounded && moveInput != Vector3.zero;
+        bool idle = isGrounded && moveInput == Vector3.zero;
+
+        animator.SetBool(IsJumpingHash, jumping);
+        animator.SetBool(IsRunningHash, running);
+        animator.SetBool(IsIdleHash, idle);
+    }
+
     // ---------------- GATEO ----------------
 
     void HandleCrawl()
@@ -207,7 +218,7 @@ public class PlayerController : MonoBehaviour
         transform.localScale = standScale;
         IsCrawling = false;
 
-        rb.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
+        rb.constraints = GroundedConstraints;
 
         Vector3 pos = respawnFeetPosition - Vector3.up * FeetOffset(standScale.y);
         transform.SetPositionAndRotation(pos, respawnRotation);
@@ -226,7 +237,6 @@ public class PlayerController : MonoBehaviour
 
     void HandleJump()
     {
-       
         Vector3 v = rb.linearVelocity;
 
         if (bufferTimer > 0f && coyoteTimer > 0f)
@@ -264,6 +274,7 @@ public class PlayerController : MonoBehaviour
             SceneManager.LoadScene("Main Menu");
         }
     }
+
     public void HitAndFall(Vector3 impactDirection, float force)
     {
         if (isKnockedOut) return;
@@ -281,9 +292,12 @@ public class PlayerController : MonoBehaviour
     {
         isKnockedOut = false;
 
-        transform.rotation = Quaternion.Euler(0, transform.rotation.eulerAngles.y, 0);
+        // ARREGLO DEL GIRO: borrar la rotacion que traia de la rodada antes de congelar los ejes
+        rb.angularVelocity = Vector3.zero;
 
-        rb.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
+        transform.rotation = Quaternion.Euler(0, transform.eulerAngles.y, 0);
+
+        rb.constraints = GroundedConstraints;
     }
 
     public void ChangeSpeed(float newSpeed)
@@ -302,8 +316,6 @@ public class PlayerController : MonoBehaviour
         isKnockedOut = true;
 
         rb.constraints = RigidbodyConstraints.None;
-
-        //rb.AddForce(Vector3.up * 5f, ForceMode.Impulse);
 
         Invoke(nameof(Respawn), respawnDelay);
     }
