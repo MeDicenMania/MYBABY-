@@ -4,7 +4,7 @@ public class ScoreObj : MonoBehaviour
 {
     public AudioClip scoreSound;
 
-    
+
 
     [SerializeField] int ScoreValue;
 
