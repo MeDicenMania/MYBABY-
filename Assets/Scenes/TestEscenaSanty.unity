@@ -22624,9 +22624,11 @@ MonoBehaviour:
   turnSpeed: 10
   crawlKey: 306
   crawlHeightFactor: 0.5
+  crawlPoseTime: 0.25
   crawlSpeedMultiplier: 0.5
+  crawlStateName: crawl anim
   groundCheck: {fileID: 1643631876}
-  groundRadius: 0.2
+  groundRadius: 0.15
   groundMask:
     serializedVersion: 2
     m_Bits: 8
@@ -22664,7 +22666,7 @@ CapsuleCollider:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1229440527}
-  m_Material: {fileID: 0}
+  m_Material: {fileID: 13400000, guid: fa88fad1fca850c479fa40efb2e077ba, type: 2}
   m_IncludeLayers:
     serializedVersion: 2
     m_Bits: 0

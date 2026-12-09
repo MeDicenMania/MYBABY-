@@ -12,8 +12,13 @@ public class PlayerController : MonoBehaviour
     [Header("Gateo")]
     public KeyCode crawlKey = KeyCode.LeftControl;
     [Range(0.3f, 1f)] public float crawlHeightFactor = 0.5f;
+    [Range(0f, 1f)] public float crawlPoseTime = 0.25f;   // punto del clip (0 a 1) donde se congela al estar quieto
+    private bool crawlPoseSet;
+    private bool crawlMoved;   // true si ya te moviste gateando desde que te agachaste
     public float crawlSpeedMultiplier = 0.5f;
     public bool IsCrawling { get; private set; }
+    [Tooltip("IsCrawling")]
+    public string crawlStateName = "crawl anim";
 
     [Header("Deteccion suelo")]
     public Transform groundCheck;
@@ -161,13 +166,34 @@ public class PlayerController : MonoBehaviour
         animator.SetBool(IsRunningHash, running);
         animator.SetBool(IsIdleHash, idle);
 
-        // Agachado y quieto: congela la pose en vez de gatear en el lugar
-        animator.speed = (crawling && moveInput == Vector3.zero) ? 0f : 1f;
+        bool inCrawlState = animator.GetCurrentAnimatorStateInfo(0).IsName(crawlStateName)
+                    && !animator.IsInTransition(0);
+        bool freeze = crawling && moveInput == Vector3.zero && inCrawlState;
+
+        // Recordar si ya gateaste en movimiento desde que te agachaste
+        if (crawling && moveInput != Vector3.zero) crawlMoved = true;
+        if (!crawling) crawlMoved = false;
+
+        if (freeze)
+        {
+            // La pose elegida solo se aplica si te agachaste quieto.
+            // Si venias gateando, se queda en el frame actual.
+            if (!crawlPoseSet && !crawlMoved)
+                animator.Play(crawlStateName, 0, crawlPoseTime);
+
+            crawlPoseSet = true;
+            animator.speed = 0f;
+        }
+        else
+        {
+            crawlPoseSet = false;
+            animator.speed = 1f;
+        }
     }
 
-    // ---------------- GATEO ----------------
+        // ---------------- GATEO ----------------
 
-    void HandleCrawl()
+        void HandleCrawl()
     {
         if (crawlHeld)
             SetCrawling(true);
